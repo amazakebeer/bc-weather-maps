@@ -230,7 +230,17 @@ async function main() {
   });
 
   try {
-    await login(page);
+    // ログイン画面がまれに表示されない（白い画面のまま）ことがあるので、画面が出ない失敗だけ最大3回までやり直す。
+    // ID・パスワードを入れた後の失敗や CAPTCHA はやり直さない（ロックを避けるため）
+    for (let attempt = 1; ; attempt++) {
+      try { await login(page); break; } catch (e) {
+        const msg = String(e && e.message || e);
+        const retryable = /waitFor|Timeout|net::|Navigation/i.test(msg) && !/ログインが完了しませんでした|CAPTCHA|captcha/.test(msg);
+        if (!retryable || attempt >= 3) throw e;
+        console.log(`ログイン画面が出ませんでした（${attempt}回目）。10秒後にやり直します`);
+        await page.waitForTimeout(10000);
+      }
+    }
     await page.goto(PROG_URL, { waitUntil: 'networkidle', timeout: 90000 }).catch(() => {});
     await page.waitForTimeout(3000);
     manifest.login.final_url = new URL(page.url()).pathname;
