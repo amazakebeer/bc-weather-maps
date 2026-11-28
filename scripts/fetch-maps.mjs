@@ -161,13 +161,26 @@ async function pageFetch(page, url, asBinary) {
 }
 
 // ---------- 対象時刻の候補 ----------
-// 実際の予報間隔は未確認のため、細かい刻みで探索する（存在しないものは 404 で飛ばす）
-function candidateHours(model) {
+// 2026-11-28 の試験結果に基づく間隔：MSM 3時間ごと（最長FT78）、GSM・GFS25 3時間ごと〜FT90・以降6時間ごと、
+// ECMWF は配信の確認中のため 3時間ごと〜FT144・以降6時間ごと。存在しないものは 404 で飛ばす。
+// 実行時刻より1時間以上前の対象時刻は配信元から消えているので探さない。
+function candidateHours(model, initMs) {
   const max = { MSM: 78, GSM: 264, ECMWF: 240, GFS25: 384 }[model] ?? 240;
+  const step3 = { MSM: 78, GSM: 90, ECMWF: 144, GFS25: 90 }[model] ?? 90;
   const hs = [];
-  for (let h = 0; h <= Math.min(max, 90); h += (model === 'MSM' ? 1 : 3)) hs.push(h);
-  for (let h = 96; h <= max; h += 6) hs.push(h);
-  return [...new Set(hs)].sort((a, b) => a - b);
+  for (let h = 0; h <= Math.min(max, step3); h += 3) hs.push(h);
+  for (let h = Math.ceil((step3 + 1) / 6) * 6; h <= max; h += 6) hs.push(h);
+  const minH = (Date.now() - 3600e3 - initMs) / 3600e3;
+  return [...new Set(hs)].filter((h) => h >= minH).sort((a, b) => a - b);
+}
+// 同時に問い合わせる数（多すぎると配信元の負担になるので控えめに）
+const CONCURRENCY = 6;
+async function pool(items, fn) {
+  let i = 0;
+  const workers = Array.from({ length: CONCURRENCY }, async () => {
+    while (i < items.length) { const k = i++; await fn(items[k]); }
+  });
+  await Promise.all(workers);
 }
 
 async function saveImage(model, element, initMs, targetMs, res) {
@@ -248,18 +261,30 @@ async function main() {
       }
       if (!ok) manifest.errors.push(`${m}/SfcPres: 最新回の画像が見つかりませんでした`);
     } else {
+      const jobs = [];
       for (const model of avail) {
         const initMs = initOf(model);
-        for (const element of ELEMENTS) {
-          let hit = 0;
-          for (const h of candidateHours(model)) {
-            try { if (await fetchTarget(page, model, element, initMs, h)) hit++; }
-            catch (e) { manifest.errors.push(String(e.message || e)); break; }
-          }
-          if (!hit) manifest.errors.push(`${model}/${element}: 画像0枚`);
-          console.log(`${model}/${element}: ${hit} files`);
-        }
+        for (const element of ELEMENTS) for (const h of candidateHours(model, initMs)) jobs.push({ model, element, initMs, h });
       }
+      const hits = {}, missing = {};
+      let authErr = null;
+      await pool(jobs, async (j) => {
+        if (authErr) return;
+        const k = `${j.model}/${j.element}`;
+        try {
+          if (await fetchTarget(page, j.model, j.element, j.initMs, j.h)) hits[k] = (hits[k] || 0) + 1;
+          else (missing[k] = missing[k] || []).push(j.h);
+        } catch (e) { authErr = String(e.message || e); }
+      });
+      if (authErr) manifest.errors.push(authErr);
+      for (const model of avail) for (const element of ELEMENTS) {
+        const k = `${model}/${element}`;
+        if (!hits[k]) manifest.errors.push(`${k}: 画像0枚`);
+        console.log(`${k}: ${hits[k] || 0} files`);
+      }
+      // 欠けていたFT（試し候補のうち 404 だったもの）を記録して、間隔の見直しに使う
+      manifest.missing_ft = Object.fromEntries(Object.entries(missing).map(([k, v]) => [k, v.sort((a, b) => a - b)]));
+      manifest.files.sort((a, b) => (a.model + a.element + a.target_utc).localeCompare(b.model + b.element + b.target_utc));
     }
     manifest.status = manifest.files.length ? (manifest.errors.length ? 'partial' : 'ok') : 'failed';
   } catch (e) {
