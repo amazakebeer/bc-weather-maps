@@ -1,0 +1,68 @@
+name: fetch-maps
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = 各モデルlatest.json＋SfcPres 1枚 / full = 4モデル×4要素×全対象時刻"
+        type: choice
+        options: [test, full]
+        default: test
+
+concurrency:
+  group: fetch-maps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Playwright (Chromium)
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Fetch maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: ${{ inputs.mode || 'test' }}
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f out/manifest.json ]; then
+            node -e '
+              const m = require("./out/manifest.json");
+              const s = [
+                "## fetch-maps (" + m.mode + ")",
+                "- status: " + m.status,
+                "- login: " + m.login.ok + " / captcha: " + m.login.captcha,
+                "- files: " + m.count + " / total: " + (m.total_bytes/1024/1024).toFixed(2) + " MB",
+                "- duration: " + m.duration_sec + " s",
+                "- errors: " + m.errors.length
+              ].join("\n");
+              require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + "\n");
+            '
+          fi
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maps-${{ inputs.mode || 'test' }}-${{ github.run_id }}
+          path: out/
+          retention-days: 1
+          if-no-files-found: warn

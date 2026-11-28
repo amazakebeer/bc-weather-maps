@@ -1,0 +1,11 @@
+{
+  "name": "bc-weather-maps",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch-maps.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
