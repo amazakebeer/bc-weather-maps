@@ -9,7 +9,7 @@ import path from 'node:path';
 const BASE = 'https://wxbiz.weathernews.jp';
 const LOGIN_URL = `${BASE}/pro/login`;
 const PROG_URL = `${BASE}/data/prog`;
-const MODELS = ['MSM', 'GSM', 'ECMWF', 'GFS25'];
+const MODELS = ['MSM', 'ECMWF', 'GFS25']; // 気象庁はMSMのみ（2026-11-28 決定）
 const ELEMENTS = ['SfcPres', 'Temp850', 'Temp700', 'Temp500'];
 
 const MODE = (process.env.MODE || 'test').toLowerCase();
@@ -161,18 +161,21 @@ async function pageFetch(page, url, asBinary) {
 }
 
 // ---------- 対象時刻の候補 ----------
-// 2026-11-28 の試験結果に基づく間隔：MSM 3時間ごと（最長FT78）、GSM・GFS25 3時間ごと〜FT90・以降6時間ごと、
-// ECMWF は配信の確認中のため 3時間ごと〜FT144・以降6時間ごと。存在しないものは 404 で飛ばす。
-// 実行時刻より1時間以上前の対象時刻は配信元から消えているので探さない。
-function candidateHours(model, initMs) {
-  const max = { MSM: 78, GSM: 264, ECMWF: 240, GFS25: 384 }[model] ?? 240;
-  const step3 = { MSM: 78, GSM: 90, ECMWF: 144, GFS25: 90 }[model] ?? 90;
+// 各回で配信される対象時刻（2026-11-28 にウェザーニュースProの画面の「対象時刻」の選択肢で確認）
+// - MSM：3時間ごと。00/12UTCの回はFT78まで、それ以外の回はFT39まで
+// - ECMWF：FT72まで3時間ごと、以降6時間ごと。00/12UTCの回はFT240まで、06/18UTCの回はFT90まで
+// - GFS25：FT72まで3時間ごと、以降6時間ごと。FT120まで
+// 最新の回は配信途中で一部の時刻がまだ無い（画面でも no data、HTTP 500）ことがあるため、
+// 対象時刻ごとに「新しい回から順に探し、最初に見つかった回の画像を使う」。古い回は数回前まで遡る。
+function runFTs(model, initMs) {
+  const hh = new Date(initMs).getUTCHours();
+  const main = hh === 0 || hh === 12;
+  const max = model === 'MSM' ? (main ? 78 : 39) : model === 'ECMWF' ? (main ? 240 : 90) : 120;
   const hs = [];
-  for (let h = 0; h <= Math.min(max, step3); h += 3) hs.push(h);
-  for (let h = Math.ceil((step3 + 1) / 6) * 6; h <= max; h += 6) hs.push(h);
-  const minH = (Date.now() - 3600e3 - initMs) / 3600e3;
-  return [...new Set(hs)].filter((h) => h >= minH).sort((a, b) => a - b);
+  for (let h = 0; h <= max; h += (model === 'MSM' || h < 72 ? 3 : 6)) hs.push(h);
+  return hs;
 }
+const LOOKBACK = { MSM: 4, ECMWF: 3, GFS25: 3 }; // 何回前まで遡るか
 // 同時に問い合わせる数（多すぎると配信元の負担になるので控えめに）
 const CONCURRENCY = 6;
 async function pool(items, fn) {
@@ -261,29 +264,52 @@ async function main() {
       }
       if (!ok) manifest.errors.push(`${m}/SfcPres: 最新回の画像が見つかりませんでした`);
     } else {
-      const jobs = [];
-      for (const model of avail) {
-        const initMs = initOf(model);
-        for (const element of ELEMENTS) for (const h of candidateHours(model, initMs)) jobs.push({ model, element, initMs, h });
-      }
-      const hits = {}, missing = {};
+      const now = Date.now();
+      const minT = now - 3600e3; // 実行時刻より1時間以上前の対象時刻は配信元から消えているので探さない
+      const hits = {}, filled = {}, missing = {};
       let authErr = null;
-      await pool(jobs, async (j) => {
-        if (authErr) return;
-        const k = `${j.model}/${j.element}`;
-        try {
-          if (await fetchTarget(page, j.model, j.element, j.initMs, j.h)) hits[k] = (hits[k] || 0) + 1;
-          else (missing[k] = missing[k] || []).push(j.h);
-        } catch (e) { authErr = String(e.message || e); }
-      });
+      for (const model of avail) {
+        const runs = manifest.latest[model].all_utc
+          .map((s) => Date.parse(s.replace(' ', 'T') + ':00Z')).sort((a, b) => b - a).slice(0, LOOKBACK[model]);
+        // まだ見つかっていない（要素, 対象時刻）を、新しい回から順に探す
+        const want = new Map(); // key=`${element}|${targetMs}` -> true（未取得）
+        runs.forEach((initMs) => runFTs(model, initMs).forEach((h) => {
+          const t = initMs + h * 3600e3;
+          if (t >= minT) for (const e of ELEMENTS) want.set(`${e}|${t}`, true);
+        }));
+        for (const [ri, initMs] of runs.entries()) {
+          const jobs = [];
+          for (const h of runFTs(model, initMs)) {
+            const t = initMs + h * 3600e3;
+            for (const e of ELEMENTS) if (want.get(`${e}|${t}`)) jobs.push({ model, element: e, initMs, h, t });
+          }
+          await pool(jobs, async (j) => {
+            if (authErr) return;
+            try {
+              if (await fetchTarget(page, j.model, j.element, j.initMs, j.h)) {
+                want.set(`${j.element}|${j.t}`, false);
+                const k = `${j.model}/${j.element}`;
+                hits[k] = (hits[k] || 0) + 1;
+                if (ri > 0) filled[k] = (filled[k] || 0) + 1;
+              }
+            } catch (e) { authErr = String(e.message || e); }
+          });
+          if (authErr) break;
+        }
+        for (const [k, v] of want) if (v) {
+          const [e, t] = k.split('|');
+          (missing[`${model}/${e}`] = missing[`${model}/${e}`] || []).push(fmt(+t, 9));
+        }
+      }
       if (authErr) manifest.errors.push(authErr);
       for (const model of avail) for (const element of ELEMENTS) {
         const k = `${model}/${element}`;
         if (!hits[k]) manifest.errors.push(`${k}: 画像0枚`);
-        console.log(`${k}: ${hits[k] || 0} files`);
+        console.log(`${k}: ${hits[k] || 0} files（うち古い回で補った ${filled[k] || 0}）`);
       }
-      // 欠けていたFT（試し候補のうち 404 だったもの）を記録して、間隔の見直しに使う
-      manifest.missing_ft = Object.fromEntries(Object.entries(missing).map(([k, v]) => [k, v.sort((a, b) => a - b)]));
+      manifest.filled_from_older = filled;
+      // どの回にも無かった対象時刻（日本時間）
+      manifest.missing_jst = Object.fromEntries(Object.entries(missing).map(([k, v]) => [k, v.sort()]));
       manifest.files.sort((a, b) => (a.model + a.element + a.target_utc).localeCompare(b.model + b.element + b.target_utc));
     }
     manifest.status = manifest.files.length ? (manifest.errors.length ? 'partial' : 'ok') : 'failed';

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "test = 各モデルlatest.json＋SfcPres 1枚 / full = 4モデル×4要素×全対象時刻"
+        description: "test = 各モデルlatest.json＋SfcPres 1枚 / full = MSM・ECMWF・GFS25×4要素×全対象時刻（新しい回から順に、無い時刻は古い回で補う）"
         type: choice
         options: [test, full]
         default: test
