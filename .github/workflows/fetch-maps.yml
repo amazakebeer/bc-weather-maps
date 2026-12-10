@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write  # 保管庫（月ごとのリリース）へ画像を追加するため
 
 jobs:
   fetch:
@@ -57,6 +57,33 @@ jobs:
               require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + "\n");
             '
           fi
+
+      # 保管庫：その回の全画像（webp）と一覧（manifest.json）を zip にして、月ごとのリリース maps-YYYY-MM に追加する（消さない）。
+      # 失敗しても天気図の取得は失敗にしない。結果は out/archive.json に書き、アプリの更新の報告で確認する。
+      - name: Archive to release
+        if: always() && (inputs.mode || 'test') == 'full'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set +e
+          if [ ! -f out/manifest.json ]; then echo '{"ok":false,"reason":"manifest なし"}' > out/archive.json 2>/dev/null || true; exit 0; fi
+          STARTED=$(node -e 'const m=require("./out/manifest.json");const d=new Date(m.started_at||Date.now());console.log(d.toISOString().slice(0,16).replace(/[-:]/g,"").replace("T","T")+"Z")')
+          COUNT=$(node -e 'console.log(require("./out/manifest.json").count||0)')
+          TAG="maps-$(echo $STARTED | cut -c1-4)-$(echo $STARTED | cut -c5-6)"
+          ASSET="run-${STARTED}-${RUN_ID}.zip"
+          if [ "$COUNT" = "0" ]; then echo "{\"ok\":false,\"reason\":\"画像 0 枚\"}" > out/archive.json; exit 0; fi
+          (cd out && zip -q -0 -r "../$ASSET" . -x archive.json)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "天気図 ${TAG#maps-}" --notes "天気図の保管庫（${TAG#maps-}）。天気図を取った回ごとに、全画像（webp）と一覧（manifest.json）を1つの zip にして追加しています。消しません。"
+          gh release upload "$TAG" "$ASSET" --clobber
+          if [ $? -eq 0 ]; then
+            echo "{\"ok\":true,\"tag\":\"$TAG\",\"asset\":\"$ASSET\",\"count\":$COUNT,\"bytes\":$(stat -c%s "$ASSET")}" > out/archive.json
+          else
+            echo "{\"ok\":false,\"tag\":\"$TAG\",\"asset\":\"$ASSET\",\"reason\":\"アップロード失敗\"}" > out/archive.json
+          fi
+          cat out/archive.json
+          echo "- archive: $(cat out/archive.json)" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
 
       - name: Upload artifact
         if: always()
