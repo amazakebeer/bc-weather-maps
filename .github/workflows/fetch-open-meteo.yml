@@ -1,0 +1,43 @@
+name: fetch-open-meteo
+run-name: fetch-open-meteo ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "アプリの更新側が付ける目印（どの実行かを見分けるため）"
+        required: true
+        type: string
+      plan:
+        description: "取る要求の一覧（JSON）。ページの scripts/fetch.py.txt が作る"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install requests
+        run: pip install -q requests
+
+      - name: Fetch Open-Meteo
+        env:
+          PLAN: ${{ inputs.plan }}
+          OUT_DIR: out
+        run: python3 scripts/fetch-open-meteo.py
+
+      # 一部だけ取れた場合も、取れた分と記録（om_log.json）は渡す
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-meteo-${{ github.run_id }}
+          path: out/
+          retention-days: 1
+          if-no-files-found: warn
