@@ -1,0 +1,25 @@
+name: tmp-open-meteo-test
+on:
+  push:
+    branches: [tmp/open-meteo-quota-test]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          B="https://api.open-meteo.com/v1/forecast?latitude=35.36&longitude=138.73"
+          IP=$(curl -s --max-time 10 https://api.ipify.org | cut -d. -f1-3)
+          q(){ curl -s -D h -o b --max-time 60 "$1"; tr -d '\r' < h | awk -v n="$2" 'NR==1{s=$2} tolower($1)=="x-ratelimit-remaining:"{r=$2} END{printf "%s=%s remaining=%s ",n,s,r}'; }
+          L=""; for l in 925 900 850 800 700 600 500; do for v in temperature relative_humidity wind_speed wind_direction geopotential_height; do L="$L,${v}_${l}hPa"; done; done
+          R="PROBE os=${{ matrix.os }} n=${{ matrix.n }} ip=$IP.x $(q "$B&hourly=temperature_2m&forecast_days=1" small)"
+          R="$R $(q "$B&past_days=15&forecast_days=16&models=jma_msm,jma_gsm,ecmwf_ifs025,gfs_global&hourly=${L#,}" full) bytes=$(wc -c < b | tr -d ' ')"
+          echo "$R"
