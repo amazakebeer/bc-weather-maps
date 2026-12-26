@@ -1,0 +1,161 @@
+{
+ "note": "地点とアメダスの設定。地点の追加はここに1件足す。lat/lon は地点の緯度経度、elev は標高(m)、amedas は麓のアメダスのキー、pref は注意報の府県予報区コード、town は注意報を見る市町村名。並び順がアプリの表示順",
+ "sites": {
+  "happo": {
+   "name": "八方池",
+   "lat": 36.7,
+   "lon": 137.8,
+   "elev": 2060,
+   "amedas": [
+    "hakuba"
+   ],
+   "pref": "200000",
+   "town": "白馬村"
+  },
+  "tenguhara": {
+   "name": "白馬乗鞍 天狗原",
+   "lat": 36.7845,
+   "lon": 137.8105,
+   "elev": 2201,
+   "amedas": [
+    "hakuba"
+   ],
+   "pref": "200000",
+   "town": "小谷村"
+  },
+  "kata": {
+   "name": "肩の小屋",
+   "lat": 36.836,
+   "lon": 138.929,
+   "elev": 1940,
+   "amedas": [
+    "minakami",
+    "fujiwara",
+    "yuzawa"
+   ],
+   "pref": "100000",
+   "town": "みなかみ町"
+  },
+  "hakkoda": {
+   "name": "八甲田 山頂公園駅",
+   "lat": 40.676,
+   "lon": 140.86,
+   "elev": 1318,
+   "amedas": [
+    "sukayu"
+   ],
+   "pref": "020000",
+   "town": "青森市"
+  },
+  "aizukoma": {
+   "name": "会津駒ヶ岳",
+   "lat": 37.0476,
+   "lon": 139.3538,
+   "elev": 2132,
+   "amedas": [
+    "hinoemata"
+   ],
+   "pref": "070000",
+   "town": "檜枝岐村"
+  },
+  "myoko": {
+   "name": "妙高 三田原山",
+   "lat": 36.892,
+   "lon": 138.103,
+   "elev": 2355,
+   "amedas": [
+    "sekiyama"
+   ],
+   "pref": "150000",
+   "town": "妙高市"
+  },
+  "naeba": {
+   "name": "苗場 神楽ヶ峰",
+   "lat": 36.8525,
+   "lon": 138.704,
+   "elev": 2024,
+   "amedas": [
+    "yuzawa"
+   ],
+   "pref": "150000",
+   "town": "湯沢町"
+  },
+  "yotei": {
+   "name": "羊蹄山",
+   "lat": 42.828,
+   "lon": 140.812,
+   "elev": 1868,
+   "amedas": [
+    "makkari",
+    "kimobetsu"
+   ],
+   "pref": "016000",
+   "town": "倶知安町"
+  }
+ },
+ "amedas": {
+  "hakuba": {
+   "name": "白馬",
+   "id": "48141",
+   "prec": 48,
+   "block": "0396",
+   "elev": 703
+  },
+  "minakami": {
+   "name": "みなかみ",
+   "id": "42091",
+   "prec": 42,
+   "block": "1019",
+   "elev": 524
+  },
+  "fujiwara": {
+   "name": "藤原",
+   "id": "42046",
+   "prec": 42,
+   "block": "1222",
+   "elev": 700
+  },
+  "yuzawa": {
+   "name": "湯沢",
+   "id": "54841",
+   "prec": 54,
+   "block": "0544",
+   "elev": 340
+  },
+  "sukayu": {
+   "name": "酸ケ湯",
+   "id": "31482",
+   "prec": 31,
+   "block": "1079",
+   "elev": 890
+  },
+  "hinoemata": {
+   "name": "桧枝岐",
+   "id": "36716",
+   "prec": 36,
+   "block": "1295",
+   "elev": 973
+  },
+  "sekiyama": {
+   "name": "関山",
+   "id": "54816",
+   "prec": 54,
+   "block": "0998",
+   "elev": 350
+  },
+  "makkari": {
+   "name": "真狩",
+   "id": "16281",
+   "prec": 16,
+   "block": "1072",
+   "elev": 440
+  },
+  "kimobetsu": {
+   "name": "喜茂別",
+   "id": "16286",
+   "prec": 16,
+   "block": "0060",
+   "elev": 264
+  }
+ }
+}
