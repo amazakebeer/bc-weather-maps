@@ -1,13 +1,15 @@
 """Open-Meteo の取得。アプリの更新（ページの scripts/fetch.py.txt）から渡された要求の一覧（PLAN）を、そのまま取って out/ に保存する。
 - 地点・要素・モデルはすべてアプリ側で決める。ここには持たない（地点を足しても、このファイルは変えなくてよい）
 - 取得先は https://api.open-meteo.com だけ
-- エラーは接続を作り直して最大5回やり直す（待ち 1・2・4・8・12秒）。1日の上限に達しているときは、やり直しても無駄なのですぐ止める"""
+- エラーは接続を作り直して最大5回やり直す（待ち 1・2・4・8・12秒）。1日の上限に達しているときは、やり直しても無駄なのですぐ止める
+- 3分たったら残りは送らずに終える（取れた分だけ渡し、残りはアプリ側が別の1台で取り直す）"""
 import json, os, re, sys, time
 import requests
 
 HOST = "https://api.open-meteo.com"
 RETRIES = 5
 WAIT = [1, 2, 4, 8, 12]
+LIMIT_SEC = 180
 OUT = os.environ.get("OUT_DIR", "out")
 PLAN = json.loads(os.environ["PLAN"])
 
@@ -20,7 +22,7 @@ def new_session():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    s, log, daily = new_session(), [], False
+    s, log, daily, t0 = new_session(), [], False, time.time()
     for q in PLAN["requests"]:
         path, file = q["path"], q["file"]
         if not re.fullmatch(r"/v1/forecast|/data/[a-z0-9_]+/static/meta\.json", path) or not re.fullmatch(r"[A-Za-z0-9_]+\.json", file):
@@ -28,11 +30,14 @@ def main():
         if daily:
             log.append(dict(name=q["name"], status=429, kb=0, sec=0, retries=0, reason="daily limit"))
             continue
+        if time.time() - t0 > LIMIT_SEC:
+            log.append(dict(name=q["name"], status="時間切れ", kb=0, sec=0, retries=0))
+            continue
         params = {**PLAN.get("common", {}), **q["params"]} if q.get("params") else None
         t, r, st, i = time.time(), None, None, 0
         for i in range(RETRIES + 1):
             try:
-                r = s.get(HOST + path, params=params, timeout=90)
+                r = s.get(HOST + path, params=params, timeout=60)
                 st = r.status_code
             except Exception as e:
                 r, st = None, str(e)[:60]
