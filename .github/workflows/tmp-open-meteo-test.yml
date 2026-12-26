@@ -5,14 +5,328 @@ on:
 permissions:
   contents: read
 jobs:
-  full:
+  u1:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q requests && time python3 tmp_om_fetch.py
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
       - uses: actions/upload-artifact@v4
-        with:
-          name: om-test
-          path: raw/
-          retention-days: 1
+        if: always()
+        with: { name: "res-u1", path: res/, retention-days: 1 }
+  w1:
+    needs: u1
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "res-w1", path: res/, retention-days: 1 }
+  u2:
+    needs: w1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "res-u2", path: res/, retention-days: 1 }
+  w2:
+    needs: u2
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "res-w2", path: res/, retention-days: 1 }
+  u3:
+    needs: w2
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "res-u3", path: res/, retention-days: 1 }
+  w3:
+    needs: u3
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: prep
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: maps
+        env:
+          WNI_ID: ${{ secrets.WNI_ID }}
+          WNI_PASSWORD: ${{ secrets.WNI_PASSWORD }}
+          MODE: full
+          OUT_DIR: out
+        run: node scripts/fetch-maps.mjs
+      - name: zip
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd out && zip -q -0 -r ../t.zip . -x archive.json) && ls -l t.zip
+      - name: om_asis
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp tmp_sites.json keep.json
+          pip install -q requests && python tmp_om_fetch.py
+      - name: om_utf8
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          cp keep.json tmp_sites.json; rm -rf raw sites.json
+          python tmp_om_fetch.py
+      - name: result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res && node -e '
+            const fs=require("fs"),c=require("crypto"),m=JSON.parse(fs.readFileSync("out/manifest.json"));
+            const h={};for(const f of m.files)h[f.file]=c.createHash("sha256").update(fs.readFileSync("out/"+f.file)).digest("hex");
+            fs.writeFileSync("res/r.json",JSON.stringify({status:m.status,count:m.count,bytes:m.total_bytes,sec:m.duration_sec,captcha:m.login.captcha,errors:m.errors,started:m.started_at,h}));'
+          cp raw/om_log.json res/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "res-w3", path: res/, retention-days: 1 }
+  net:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          IP=$(curl -s --max-time 10 https://api.ipify.org | cut -d. -f1-3)
+          c=$(curl -s -o b --max-time 60 -w '%{http_code}' "https://api.open-meteo.com/v1/forecast?latitude=35.36&longitude=138.73&hourly=temperature_2m&forecast_days=1")
+          echo "PROBE os=${{ matrix.os }} n=${{ matrix.n }} ip=$IP.x status=$c"
